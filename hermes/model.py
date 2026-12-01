@@ -1,9 +1,13 @@
 """EfficientNetV2B2 architecture, augmentation, and checkpoint loading."""
 
+import logging
+
 import keras
 from keras import layers
 
 from .config import HEAD_CHECKPOINT_PATH, IMAGE_HEIGHT, IMAGE_WIDTH, SEED
+
+logger = logging.getLogger(__name__)
 
 
 @keras.saving.register_keras_serializable(package="hermes")
@@ -11,6 +15,7 @@ class RandomShear(layers.RandomShear):
     """Save symmetric shear factors in a form Keras can deserialize."""
 
     def get_config(self):
+        """Store symmetric ranges as scalar arguments accepted by RandomShear."""
         config = super().get_config()
         for key in ("x_factor", "y_factor"):
             lower, upper = config[key]
@@ -122,7 +127,9 @@ def create_model(train_transform, num_classes, *, backbone_weights="imagenet"):
     Returns: tuple: model, base_model
     """
 
-    print("Initializing HERMES_EfficientNetV2B2...")
+    if num_classes < 1:
+        raise ValueError("The classifier requires at least one class.")
+    logger.debug("Initializing EfficientNetV2B2 with %d labels", num_classes)
 
     # During training, load EfficientNetV2B2 pretrained on ImageNet without its original
     # classification head. include_preprocessing=True means the backbone
@@ -193,22 +200,24 @@ def compile_model(model, learning_rate, weight_decay):
         loss=keras.losses.SparseCategoricalCrossentropy(),
         metrics=[
             keras.metrics.SparseCategoricalAccuracy(name="accuracy"),
-            keras.metrics.SparseTopKCategoricalAccuracy(k=3, name="top3_accuracy"),
+            keras.metrics.SparseTopKCategoricalAccuracy(
+                k=min(3, model.output_shape[-1]), name="top3_accuracy"
+            ),
         ],
         jit_compile=False,
         steps_per_execution=8,
     )
 
 
-def load_head_checkpoint(num_classes):
-    """Load the saved head and backbone weights without an ImageNet download."""
-    if not HEAD_CHECKPOINT_PATH.is_file():
+def load_head_checkpoint(num_classes, path=HEAD_CHECKPOINT_PATH):
+    """Restore all classifier weights locally from a head or fine-tuned checkpoint."""
+    if not path.is_file():
         raise FileNotFoundError(
-            f"Missing checkpoint: {HEAD_CHECKPOINT_PATH}\n"
+            f"Missing checkpoint: {path}. "
             "Extract the supplied model assets into output/ or run the train command."
         )
 
     model, _ = create_model(create_transforms(), num_classes, backbone_weights=None)
-    print(f"Loading checkpoint from: {HEAD_CHECKPOINT_PATH}")
-    model.load_weights(HEAD_CHECKPOINT_PATH)
+    logger.info("Loading checkpoint from %s", path)
+    model.load_weights(path)
     return model
