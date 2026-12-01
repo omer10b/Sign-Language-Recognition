@@ -111,22 +111,18 @@ def draw_landmarks(
         return
 
     frame_height, frame_width = frame.shape[:2]
-    landmark_points = []
-
-    for landmark in landmarks:
-        x = int(landmark.x * frame_width)
-        y = int(landmark.y * frame_height)
-
-        x = max(0, min(frame_width - 1, x))
-        y = max(0, min(frame_height - 1, y))
-
-        landmark_points.append((x, y))
+    landmark_points = {}
+    for index, landmark in enumerate(landmarks):
+        if np.isfinite(landmark.x) and np.isfinite(landmark.y):
+            x = min(frame_width - 1, int(max(0, min(1, landmark.x)) * frame_width))
+            y = min(frame_height - 1, int(max(0, min(1, landmark.y)) * frame_height))
+            landmark_points[index] = (x, y)
 
     for connection in connections:
         start_index = connection.start
         end_index = connection.end
 
-        if start_index >= len(landmark_points) or end_index >= len(landmark_points):
+        if start_index not in landmark_points or end_index not in landmark_points:
             continue
 
         cv2.line(
@@ -138,7 +134,7 @@ def draw_landmarks(
             cv2.LINE_AA,
         )
 
-    for point in landmark_points:
+    for point in landmark_points.values():
         cv2.circle(frame, point, circle_radius, landmark_color, landmark_thickness, cv2.LINE_AA)
 
 
