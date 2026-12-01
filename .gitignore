@@ -4,9 +4,19 @@ __pycache__/
 *.py[cod]
 .ruff_cache/
 .pytest_cache/
+.coverage
+
+# Local configuration
+.env
+.env.*
+!.env.example
 
 # Local datasets, checkpoints, and reports
 /DataSet/
 /output/
+*.keras
+*.weights.h5
+*.task
+HERMES-model-assets.zip
 .DS_Store
 Thumbs.db

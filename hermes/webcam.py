@@ -1,8 +1,10 @@
 """Run the original HERMES webcam demo using MediaPipe hand landmarks."""
 
+import logging
 import sys
 import time
 from collections import deque
+from math import isfinite
 
 import cv2
 import mediapipe as mp
@@ -10,10 +12,12 @@ import numpy as np
 from mediapipe.tasks import python as mp_python
 from mediapipe.tasks.python import vision as mp_vision
 
-from .config import HOLISTIC_MODEL_PATH
+from .config import CLASS_NAMES_PATH, HEAD_CHECKPOINT_PATH, HOLISTIC_MODEL_PATH, OUTPUT_DIRECTORY
 from .data import load_class_names_from_file
 from .model import load_head_checkpoint
 from .webcam_overlay import draw_landmarks, render_overlay
+
+logger = logging.getLogger(__name__)
 
 
 def preprocess_frame(frame, image_size):
@@ -51,9 +55,11 @@ def get_hand_region(frame, holistic_results):
         points = []
 
         for landmark in hand_landmarks:
-            x = int(landmark.x * frame_width)
-            y = int(landmark.y * frame_height)
-            points.append((x, y))
+            if isfinite(landmark.x) and isfinite(landmark.y):
+                # Bound off-frame coordinates before calculating the padded crop.
+                x = int(max(-1.0, min(2.0, landmark.x)) * frame_width)
+                y = int(max(-1.0, min(2.0, landmark.y)) * frame_height)
+                points.append((x, y))
 
         if not points:
             continue
@@ -65,6 +71,9 @@ def get_hand_region(frame, holistic_results):
         maximum_x = max(x_values)
         minimum_y = min(y_values)
         maximum_y = max(y_values)
+
+        if maximum_x < 0 or maximum_y < 0 or minimum_x >= frame_width or minimum_y >= frame_height:
+            continue
 
         hand_width = maximum_x - minimum_x
         hand_height = maximum_y - minimum_y
@@ -116,11 +125,10 @@ def get_hand_region(frame, holistic_results):
     clipped_minimum_y = max(0, square_minimum_y)
     clipped_maximum_y = min(frame_height, square_maximum_y)
 
-    cropped_region = frame[clipped_minimum_y:clipped_maximum_y, clipped_minimum_x:clipped_maximum_x]
-
-    if cropped_region.size == 0:
+    if clipped_maximum_x <= clipped_minimum_x or clipped_maximum_y <= clipped_minimum_y:
         return None, None
 
+    cropped_region = frame[clipped_minimum_y:clipped_maximum_y, clipped_minimum_x:clipped_maximum_x]
     top_border = max(0, -square_minimum_y)
     bottom_border = max(0, square_maximum_y - frame_height)
     left_border = max(0, -square_minimum_x)
@@ -141,7 +149,7 @@ def get_hand_region(frame, holistic_results):
     return cropped_region, bounding_box
 
 
-def run_realtime_recognition(model, class_names):
+def run_realtime_recognition(model, class_names, *, landmarker_path=HOLISTIC_MODEL_PATH):
     """Capture webcam video, isolate a hand, and classify it in real time."""
     confidence_threshold = 0.60
     prediction_interval = 3
@@ -167,10 +175,10 @@ def run_realtime_recognition(model, class_names):
     previous_frame_time = time.perf_counter()
     smoothed_fps = 0.0
 
-    if not HOLISTIC_MODEL_PATH.is_file():
-        raise FileNotFoundError(f"Missing MediaPipe model: {HOLISTIC_MODEL_PATH}")
+    if not landmarker_path.is_file():
+        raise FileNotFoundError(f"Missing MediaPipe model: {landmarker_path}")
     holistic_options = mp_vision.HolisticLandmarkerOptions(
-        base_options=mp_python.BaseOptions(model_asset_path=str(HOLISTIC_MODEL_PATH)),
+        base_options=mp_python.BaseOptions(model_asset_path=str(landmarker_path)),
         running_mode=mp_vision.RunningMode.VIDEO,
         min_face_detection_confidence=0.50,
         min_face_landmarks_confidence=0.50,
@@ -187,20 +195,22 @@ def run_realtime_recognition(model, class_names):
         camera.release()
         camera = cv2.VideoCapture(0)
 
+    window_name = "HERMES - Real-Time Sign Recognition"
+    window_open = False
     try:
         if not camera.isOpened():
-            raise RuntimeError("Could not open the webcam.")
+            raise RuntimeError(
+                "Could not open the webcam. Check camera access in your OS settings."
+            )
         camera.set(cv2.CAP_PROP_FRAME_WIDTH, 1280)
         camera.set(cv2.CAP_PROP_FRAME_HEIGHT, 720)
 
         with mp_vision.HolisticLandmarker.create_from_options(holistic_options) as holistic:
-            window_name = "HERMES - Real-Time Sign Recognition"
             window_width = 960
             window_height = 540
 
-            cv2.destroyAllWindows()
-
             cv2.namedWindow(window_name, cv2.WINDOW_NORMAL)
+            window_open = True
 
             # Explicitly force NORMAL mode, never fullscreen.
             cv2.setWindowProperty(window_name, cv2.WND_PROP_FULLSCREEN, cv2.WINDOW_NORMAL)
@@ -214,9 +224,8 @@ def run_realtime_recognition(model, class_names):
             while True:
                 success, frame = camera.read()
 
-                if not success:
-                    print("Could not read a frame from the webcam.")
-                    break
+                if not success or frame is None or frame.size == 0:
+                    raise RuntimeError("Could not read a frame from the webcam.")
 
                 # ====================================================
                 # FPS
@@ -351,12 +360,15 @@ def run_realtime_recognition(model, class_names):
                     break
     finally:
         camera.release()
-        cv2.destroyAllWindows()
+        if window_open:
+            cv2.destroyAllWindows()
 
 
-def webcam():
+def webcam(*, output_dir=OUTPUT_DIRECTORY):
     """Load the saved class order and run live recognition."""
-    class_names = load_class_names_from_file()
-    model = load_head_checkpoint(len(class_names))
-    print(f"Loaded model with {len(class_names)} classes.")
-    run_realtime_recognition(model, class_names)
+    class_names = load_class_names_from_file(output_dir / CLASS_NAMES_PATH.name)
+    model = load_head_checkpoint(len(class_names), output_dir / HEAD_CHECKPOINT_PATH.name)
+    logger.info("Loaded webcam classifier with %d classes", len(class_names))
+    run_realtime_recognition(
+        model, class_names, landmarker_path=output_dir / HOLISTIC_MODEL_PATH.name
+    )
