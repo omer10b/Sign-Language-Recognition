@@ -33,8 +33,8 @@ flowchart TD
 Clone the repository and use 64-bit Python 3.12. Run commands from the repository directory.
 
 ```bash
-git clone https://github.com/omer10b/hermes-sign-language-recognition.git
-cd hermes-sign-language-recognition
+git clone https://github.com/omer10b/Sign-Language-Recognition.git
+cd Sign-Language-Recognition
 ```
 
 **Windows PowerShell**
@@ -53,7 +53,7 @@ python3.12 -m venv .venv
 .venv/bin/python -m hermes --help
 ```
 
-Download `HERMES-model-assets.zip` from the model release and extract it at the repository root. The archive creates `output/`. [Download model assets](https://github.com/omer10b/hermes-sign-language-recognition/releases/tag/v0.1.0)
+Download `HERMES-model-assets.zip` from the model release and extract it at the repository root. The archive creates `output/`. [Download model assets](https://github.com/omer10b/Sign-Language-Recognition/releases/tag/v0.1.0)
 
 Use your virtual environment's interpreter for the commands below. Run `python -m hermes webcam`, hold a single sign in view of the camera, and press **Q** to exit. The demo displays the current prediction, a confidence bar, the top three labels, and the hand crop passed to the model. Webcam frames are processed locally by the application.
 
@@ -119,6 +119,10 @@ model.load_weights("output/HERMES_best.weights.h5")
 
 ## Evaluation and measured results
 
+### Saved model results
+
+The best recorded validation Top-1 accuracy was **99.16%** at epoch 18, with **99.91%** Top-3 validation accuracy. The saved test report records **94.50%** Top-1 accuracy, with 52,362 correct predictions across 55,408 images. [Training history, classification reports, and test plots](results/README.md)
+
 ### Class-frequency baseline
 
 The baseline ranks labels using the training portion of the released manifest. It always predicts the most frequent training label for top-1 and the three most frequent labels for top-3. The saved test label IDs provide ground truth for the baseline without loading images.
@@ -126,9 +130,9 @@ The baseline ranks labels using the training portion of the released manifest. I
 | Method on the recorded test split | Top-1 accuracy | Top-3 accuracy | Macro F1 | Weighted F1 |
 | --- | ---: | ---: | ---: | ---: |
 | Train-frequency baseline (`A`, `C`, `I`) | 3.87% | 11.05% | 0.00213 | 0.00289 |
-| EfficientNetV2B2 checkpoint | Requires test images | Requires test images | Requires test images | Requires test images |
+| EfficientNetV2B2 (saved test report) | **94.50%** | Unreported | 0.92642 | 0.94572 |
 
-To measure the classifier, place the original images at the test paths listed in the manifest and run `python -m hermes evaluate`. The command validates the saved split, scores the model and baseline on that same test set, and saves `HERMES_test_metrics.json`, a classification report, a normalized confusion matrix, and diagnostic plots.
+To run a new evaluation, place the original images at the test paths listed in the manifest and run `python -m hermes evaluate`. The command validates the saved split, scores the model and baseline on that test set, and saves `HERMES_test_metrics.json`, a classification report, a normalized confusion matrix, and diagnostic plots.
 
 ### Classifier latency
 
@@ -157,9 +161,10 @@ The measurement includes the classifier call and output transfer to the host. It
 | `hermes/model.py`, `hermes/training.py` | Augmentation, model definition, and staged training |
 | `hermes/evaluation.py`, `hermes/reports.py`, `hermes/benchmark.py` | Baseline, evaluation, graphs, and latency |
 | `hermes/webcam.py`, `hermes/webcam_overlay.py` | Hand cropping, live inference, and OpenCV display |
+| `results/` | Saved training history, classification reports, and test plots |
 | `tests/`, `.github/workflows/ci.yml` | Automated tests and continuous integration |
 
-Dataset images, virtual environments, and generated reports are local. Model binaries are distributed through GitHub Releases.
+Dataset images, virtual environments, and new run outputs are stored locally. Model binaries are distributed through GitHub Releases.
 
 ## Development and tests
 
