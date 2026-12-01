@@ -1,6 +1,6 @@
 # HERMES Sign Language Recognition
 
-HERMES is a local computer vision project that classifies isolated hand signs from a webcam. The released EfficientNetV2B2 checkpoint recognizes 35 labels, A–Z and 1–9. MediaPipe locates the hand, the classifier scores a 224 × 224 RGB crop, and OpenCV displays the prediction, its confidence, and the three highest-scoring labels.
+Real-time recognition of hand signs with fine-tuning on EfficientNetV2B2. The released EfficientNetV2B2 checkpoint recognizes 35 labels, A–Z and 1–9. MediaPipe locates the hand, the classifier scores a 224 × 224 RGB crop, and OpenCV displays the prediction, its confidence, and the three highest-scoring labels.
 
 The project brings together transfer learning, reproducible data splits, model evaluation, and a webcam demo in a single Python application.
 
